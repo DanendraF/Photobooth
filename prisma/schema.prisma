@@ -1,0 +1,358 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/////////////////////////////////////////////////
+// USERS
+/////////////////////////////////////////////////
+
+model User {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  phone        String?
+  avatarUrl    String?   @map("avatar_url")
+  role         String    @default("operator")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  transactions  Transaction[]
+  activityLogs  ActivityLog[]
+
+  @@map("users")
+}
+
+/////////////////////////////////////////////////
+// BOOTHS
+/////////////////////////////////////////////////
+
+model Booth {
+  id        String   @id @default(uuid())
+  name      String
+  location  String
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  tokens        Token[]
+  photoSessions PhotoSession[]
+
+  @@map("booths")
+}
+
+/////////////////////////////////////////////////
+// PACKAGES
+/////////////////////////////////////////////////
+
+model Package {
+  id              String   @id @default(uuid())
+  name            String
+  price           Int
+  durationMinutes Int      @map("duration_minutes")
+  stickerCount    Int      @map("sticker_count")
+  filterCount     Int      @map("filter_count")
+  photoStripCount Int      @map("photo_strip_count")
+  thumbnailUrl    String?  @map("thumbnail_url")
+  status          String   @default("active")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  // Relations
+  benefits          Benefit[]
+  discountPackages  DiscountPackage[]
+  tokens            Token[]
+  transactions      Transaction[]
+  photoSessions     PhotoSession[]
+
+  @@map("packages")
+}
+
+model Benefit {
+  id        String   @id @default(uuid())
+  packageId String   @map("package_id")
+  label     String
+
+  // Relations
+  package Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@map("benefits")
+}
+
+/////////////////////////////////////////////////
+// DISCOUNTS & VOUCHERS
+/////////////////////////////////////////////////
+
+model Discount {
+  id             String    @id @default(uuid())
+  name           String
+  type           String    // "percentage" | "fixed"
+  value          Float
+  minTransaction Int?      @map("min_transaction")
+  startDate      DateTime  @map("start_date")
+  endDate        DateTime  @map("end_date")
+  isLimited      Boolean   @default(false) @map("is_limited")
+  usageLimit     Int?      @map("usage_limit")
+  status         String    @default("active")
+  discountMode   String    @map("discount_mode") // "all" | "selected"
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  discountPackages DiscountPackage[]
+  voucherCodes     VoucherCode[]
+
+  @@map("discounts")
+}
+
+model DiscountPackage {
+  id         String   @id @default(uuid())
+  discountId String   @map("discount_id")
+  packageId  String   @map("package_id")
+
+  // Relations
+  discount Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+  package  Package  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@unique([discountId, packageId])
+  @@map("discount_packages")
+}
+
+model VoucherCode {
+  id         String    @id @default(uuid())
+  discountId String    @map("discount_id")
+  code       String    @unique
+  isUsed     Boolean   @default(false) @map("is_used")
+  usedAt     DateTime? @map("used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  discount Discount @relation(fields: [discountId], references: [id], onDelete: Cascade)
+
+  @@map("voucher_codes")
+}
+
+/////////////////////////////////////////////////
+// TOKENS
+/////////////////////////////////////////////////
+
+model Token {
+  id              String    @id @default(uuid())
+  tokenCode       String    @unique @map("token_code")
+  customerName    String    @map("customer_name")
+  customerWhatsapp String   @map("customer_whatsapp")
+  packageId       String    @map("package_id")
+  boothId         String    @map("booth_id")
+  status          String    @default("pending")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  usedAt          DateTime? @map("used_at")
+
+  // Relations
+  package       Package       @relation(fields: [packageId], references: [id])
+  booth         Booth         @relation(fields: [boothId], references: [id])
+  transactions  Transaction[]
+  photoSessions PhotoSession[]
+
+  @@map("tokens")
+}
+
+/////////////////////////////////////////////////
+// TRANSACTIONS
+/////////////////////////////////////////////////
+
+model Transaction {
+  id            String    @id @default(uuid())
+  invoiceCode  String    @unique @map("invoice_code")
+  tokenId      String?   @map("token_id")
+  packageId    String    @map("package_id")
+  createdById  String    @map("created_by_id")
+  subtotal     Int
+  discountAmount Int     @default(0) @map("discount_amount")
+  total        Int
+  paymentMethod String   @map("payment_method")
+  status       String    @default("pending")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  token     Token?  @relation(fields: [tokenId], references: [id])
+  package   Package @relation(fields: [packageId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id])
+
+  @@map("transactions")
+}
+
+/////////////////////////////////////////////////
+// PHOTO SESSIONS
+/////////////////////////////////////////////////
+
+model PhotoSession {
+  id         String    @id @default(uuid())
+  tokenId    String?   @map("token_id")
+  packageId  String    @map("package_id")
+  boothId   String    @map("booth_id")
+  startedAt  DateTime? @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  status     String    @default("pending")
+  gridId     String?   @map("grid_id")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  token          Token?          @relation(fields: [tokenId], references: [id])
+  package        Package         @relation(fields: [packageId], references: [id])
+  booth          Booth           @relation(fields: [boothId], references: [id])
+  grid           Grid?           @relation(fields: [gridId], references: [id])
+  photos         Photo[]
+  finalPhoto     FinalPhoto?
+  sessionStickers SessionSticker[]
+  printRequests  PrintRequest[]
+
+  @@map("photo_sessions")
+}
+
+/////////////////////////////////////////////////
+// RAW PHOTOS
+/////////////////////////////////////////////////
+
+model Photo {
+  id         String   @id @default(uuid())
+  sessionId  String   @map("session_id")
+  photoUrl  String   @map("photo_url")
+  orderIndex Int      @map("order_index")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  session PhotoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("photos")
+}
+
+/////////////////////////////////////////////////
+// FINAL PHOTO (COMPOSITE)
+/////////////////////////////////////////////////
+
+model FinalPhoto {
+  id        String   @id @default(uuid())
+  sessionId String   @unique @map("session_id")
+  finalUrl  String   @map("final_url")
+  width     Int
+  height    Int
+  size      Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Relations
+  session       PhotoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  printRequests PrintRequest[]
+
+  @@map("final_photos")
+}
+
+/////////////////////////////////////////////////
+// GRIDS (LAYOUT TEMPLATES)
+/////////////////////////////////////////////////
+
+model Grid {
+  id          String   @id @default(uuid())
+  name        String
+  layoutType  String   @map("layout_type")
+  templateUrl String?  @map("template_url")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  photoSessions PhotoSession[]
+
+  @@map("grids")
+}
+
+/////////////////////////////////////////////////
+// STICKERS & SESSION STICKERS
+/////////////////////////////////////////////////
+
+model Sticker {
+  id         String   @id @default(uuid())
+  name       String
+  stickerUrl String   @map("sticker_url")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  sessionStickers SessionSticker[]
+
+  @@map("stickers")
+}
+
+model SessionSticker {
+  id        String  @id @default(uuid())
+  sessionId String  @map("session_id")
+  stickerId String  @map("sticker_id")
+  positionX Float   @map("position_x")
+  positionY Float   @map("position_y")
+  scale     Float
+  rotation  Float
+
+  // Relations
+  session PhotoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sticker Sticker      @relation(fields: [stickerId], references: [id], onDelete: Cascade)
+
+  @@map("session_stickers")
+}
+
+/////////////////////////////////////////////////
+// PRINT REQUESTS
+/////////////////////////////////////////////////
+
+model PrintRequest {
+  id           String    @id @default(uuid())
+  sessionId    String    @map("session_id")
+  finalPhotoId String    @map("final_photo_id")
+  copies       Int       @default(1)
+  status       String    @default("pending")
+  requestedBy  String    @map("requested_by")
+  requestedAt  DateTime  @default(now()) @map("requested_at")
+
+  // Relations
+  session    PhotoSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  finalPhoto FinalPhoto   @relation(fields: [finalPhotoId], references: [id], onDelete: Cascade)
+
+  @@map("print_requests")
+}
+
+/////////////////////////////////////////////////
+// ACTIVITY LOGS
+/////////////////////////////////////////////////
+
+model ActivityLog {
+  id          String   @id @default(uuid())
+  userId      String?  @map("user_id")
+  activityType String  @map("activity_type")
+  description String
+  meta        Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("activity_logs")
+}
+
+/////////////////////////////////////////////////
+// WHATSAPP LOGS
+/////////////////////////////////////////////////
+
+model WhatsappLog {
+  id        String   @id @default(uuid())
+  phone     String
+  message   String
+  status    String
+  response  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("whatsapp_logs")
+}
+
